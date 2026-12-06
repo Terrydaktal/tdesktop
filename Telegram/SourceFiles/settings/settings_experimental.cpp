@@ -455,6 +455,7 @@ void SetupExperimental(
 				kModerateCommonGroups,
 				Info::kClassicProfileScroll,
 				Window::kOptionGroupCallInChatMenu,
+				Window::kOptionPersonalCallInChatMenu,
 			}
 		},
 		{

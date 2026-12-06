@@ -68,12 +68,18 @@ class SessionNavigation;
 
 extern const char kOptionViewProfileInChatsListContextMenu[];
 extern const char kOptionGroupCallInChatMenu[];
+extern const char kOptionPersonalCallInChatMenu[];
 
 using PeerMenuCallback = Ui::Menu::MenuCallback;
 
 void FillDialogsEntryMenu(
 	not_null<SessionController*> controller,
 	Dialogs::EntryState request,
+	const PeerMenuCallback &addAction);
+[[nodiscard]] UserData *PersonalCallUser(PeerData *peer);
+void FillPersonalCallMenu(
+	not_null<SessionController*> controller,
+	not_null<UserData*> user,
 	const PeerMenuCallback &addAction);
 bool FillVideoChatMenu(
 	not_null<SessionController*> controller,

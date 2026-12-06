@@ -9,7 +9,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
-#include "base/call_delayed.h"
 #include "base/options.h"
 #include "base/unixtime.h"
 #include "boxes/add_contact_box.h"
@@ -153,7 +152,7 @@ TopBarWidget::TopBarWidget(
 	_delete->setClickedCallback([=] { _deleteSelection.fire({}); });
 	_delete->setWidthChangedCallback([=] { updateControlsGeometry(); });
 	_clear->setClickedCallback([=] { _clearSelection.fire({}); });
-	_call->setClickedCallback([=] { call({}); });
+	_call->setClickedCallback([=] { call(); });
 	_call->setAcceptBoth(true, true);
 	_call->addClickHandler([=](Qt::MouseButton button) {
 		if (button == Qt::RightButton) {
@@ -200,7 +199,12 @@ TopBarWidget::TopBarWidget(
 
 	const auto &groupCallInMenu = base::options::lookup<bool>(
 		Window::kOptionGroupCallInChatMenu);
-	groupCallInMenu.changes() | rpl::on_next([=] {
+	const auto &personalCallInMenu = base::options::lookup<bool>(
+		Window::kOptionPersonalCallInChatMenu);
+	rpl::merge(
+		groupCallInMenu.changes(),
+		personalCallInMenu.changes()
+	) | rpl::on_next([=] {
 		updateControlsVisibility();
 		update();
 	}, lifetime());
@@ -314,12 +318,10 @@ void TopBarWidget::refreshLang() {
 	InvokeQueued(this, [this] { updateControlsGeometry(); });
 }
 
-void TopBarWidget::call(Calls::StartOutgoingCallArgs args) {
-	if (_controller->showFrozenError()) {
-		return;
-	} else if (const auto peer = _activeChat.key.peer()) {
-		if (const auto user = peer->asUser()) {
-			Core::App().calls().startOutgoingCall(user, std::move(args));
+void TopBarWidget::call() {
+	if (const auto user = Window::PersonalCallUser(_activeChat.key.peer())) {
+		if (!_controller->showFrozenError()) {
+			Core::App().calls().startOutgoingCall(user, {});
 		}
 	}
 }
@@ -453,23 +455,14 @@ void TopBarWidget::showGroupCallMenu(not_null<PeerData*> peer) {
 }
 
 void TopBarWidget::showCallMenu() {
-	const auto created = createMenu(_call, false);
-	if (!created) {
+	const auto user = Window::PersonalCallUser(_activeChat.key.peer());
+	if (!user || !createMenu(_call, false)) {
 		return;
 	}
-	const auto perform = [&](bool video) {
-		return [=] {
-			base::call_delayed(st::defaultPopupMenu.showDuration, this, [=] {
-				call({ .video = video, .isConfirmed = true });
-			});
-		};
-	};
-	_menu->addAction(
-		tr::lng_profile_action_short_call(tr::now),
-		perform(false));
-	_menu->addAction(
-		tr::lng_call_start_video(tr::now),
-		perform(true));
+	Window::FillPersonalCallMenu(
+		_controller,
+		user,
+		Ui::Menu::CreateAddActionCallback(_menu));
 	_menu->setForcedOrigin(Ui::PanelAnimation::Origin::TopRight);
 	_menu->popup(mapToGlobal(QPoint(
 		_call->x() + _call->width() + st::topBarMenuGroupCallSkip,
@@ -1434,20 +1427,10 @@ void TopBarWidget::updateControlsVisibility() {
 		&& !isOneColumn
 		&& _controller->canShowThirdSection()
 		&& !_chooseForReportReason);
-	const auto callsEnabled = [&] {
-		if (const auto peer = _activeChat.key.peer()) {
-			if (const auto user = peer->asUser()) {
-				return !user->isSelf()
-					&& !user->isBot()
-					&& !user->isInaccessible()
-					&& !peer->isServiceUser();
-			}
-		}
-		return false;
-	}();
 	_call->setVisible(historyMode
-		&& callsEnabled
-		&& !_chooseForReportReason);
+		&& Window::PersonalCallUser(_activeChat.key.peer())
+		&& !_chooseForReportReason
+		&& !base::options::value<bool>(Window::kOptionPersonalCallInChatMenu));
 	const auto groupCallsEnabled = [&] {
 		if (const auto peer = _activeChat.key.peer()) {
 			if (!peer->isUser() && peer->canManageGroupCall()) {

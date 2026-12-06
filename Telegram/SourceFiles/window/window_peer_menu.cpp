@@ -200,6 +200,7 @@ void ShareBotGame(
 const char kOptionViewProfileInChatsListContextMenu[]
 	= "view-profile-in-chats-list-context-menu";
 const char kOptionGroupCallInChatMenu[] = "group-call-in-chat-menu";
+const char kOptionPersonalCallInChatMenu[] = "personal-call-in-chat-menu";
 
 namespace {
 
@@ -241,6 +242,14 @@ base::options::toggle GroupCallInChatMenu({
 	.id = kOptionGroupCallInChatMenu,
 	.name = "[Custom] Move group calls to the chat menu",
 	.description = "Move video chat and live stream controls to the three-dot menu.",
+	.defaultValue = true,
+});
+
+base::options::toggle PersonalCallInChatMenu({
+	.id = kOptionPersonalCallInChatMenu,
+	.name = "[Custom] Move personal calls to the chat menu",
+	.description = "Move voice and video calls in one-to-one chats "
+		"to the three-dot menu.",
 	.defaultValue = true,
 });
 
@@ -360,6 +369,7 @@ private:
 	void addViewAsTopics();
 	void addSearchTopics();
 	void addDeleteTopic();
+	void addPersonalCall();
 	void addVideoChat();
 	void addViewStatistics();
 	void addBoostChat();
@@ -1941,6 +1951,26 @@ void Filler::addVideoChat() {
 	});
 }
 
+void Filler::addPersonalCall() {
+	const auto user = PersonalCallUser(_peer);
+	if (!user) {
+		return;
+	}
+	const auto controller = _controller;
+	_addAction(PeerMenuCallback::Args{
+		.text = tr::lng_profile_action_short_call(tr::now),
+		.handler = nullptr,
+		.icon = &st::menuIconPhone,
+		.fillSubmenu = [=](not_null<Ui::PopupMenu*> menu) {
+			FillPersonalCallMenu(
+				controller,
+				user,
+				Ui::Menu::CreateAddActionCallback(menu));
+		},
+		.submenuSt = &st::defaultPopupMenu,
+	});
+}
+
 void Filler::fillContextMenuActions() {
 	const auto history = _request.key.history();
 	const auto channel = history ? history->peer->asChannel() : nullptr;
@@ -1978,6 +2008,9 @@ void Filler::fillHistoryActions() {
 	addInfo();
 	addViewAsTopics();
 	addManageChat();
+	if (PersonalCallInChatMenu.value()) {
+		addPersonalCall();
+	}
 	if (_peer && !_peer->isUser() && GroupCallInChatMenu.value()) {
 		addVideoChat();
 	}
@@ -4431,6 +4464,35 @@ void FillDialogsEntryMenu(
 		Dialogs::EntryState request,
 		const PeerMenuCallback &callback) {
 	Filler(controller, request, callback).fill();
+}
+
+UserData *PersonalCallUser(PeerData *peer) {
+	const auto user = peer ? peer->asUser() : nullptr;
+	return (user
+		&& !user->isSelf()
+		&& !user->isBot()
+		&& !user->isInaccessible()
+		&& !user->isServiceUser()) ? user : nullptr;
+}
+
+void FillPersonalCallMenu(
+		not_null<SessionController*> controller,
+		not_null<UserData*> user,
+		const PeerMenuCallback &addAction) {
+	const auto perform = [&](bool video) {
+		return base::fn_delayed(
+			st::defaultPopupMenu.showDuration,
+			controller,
+			[=] {
+				if (!controller->showFrozenError()) {
+					Core::App().calls().startOutgoingCall(
+						user,
+						{ .video = video, .isConfirmed = true });
+				}
+			});
+	};
+	addAction(tr::lng_call_start(tr::now), perform(false), nullptr);
+	addAction(tr::lng_call_start_video(tr::now), perform(true), nullptr);
 }
 
 bool FillVideoChatMenu(
