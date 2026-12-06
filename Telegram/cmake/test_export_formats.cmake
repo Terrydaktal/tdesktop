@@ -14,6 +14,8 @@ PRIVATE
     core/credits_amount.h
     core/mime_type.cpp
     core/mime_type.h
+    core/photo_drag_file.cpp
+    core/photo_drag_file.h
     core/utils.cpp
     core/utils.h
     countries/countries_instance.cpp

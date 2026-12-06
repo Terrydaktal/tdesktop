@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_drag.h"
 
+#include "core/photo_drag_file.h"
 #include "data/data_photo.h"
 #include "data/data_photo_media.h"
 
@@ -37,6 +38,7 @@ void FillDragMimeWithPhoto(not_null<QMimeData*> mime, PhotoDragData &&data) {
 	if (data.image.isNull()) {
 		return;
 	}
+	Core::AddPhotoDragFile(*mime, data.image, data.bytes);
 	mime->setImageData(std::move(data.image));
 	if (!data.bytes.isEmpty()) {
 		mime->setData(u"image/jpeg"_q, std::move(data.bytes));

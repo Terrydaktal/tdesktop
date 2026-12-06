@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/mime_type.h"
 
 #include "base/platform/base_platform_info.h"
+#include "core/photo_drag_file.h"
 #include "core/utils.h"
 #include "ui/image/image_prepare.h"
 
@@ -231,11 +232,15 @@ MimeImageData ReadMimeImage(not_null<const QMimeData*> data) {
 }
 
 QString ReadMimeText(not_null<const QMimeData*> data) {
-	return IsImageFromFirefox(data) ? QString() : data->text();
+	return (IsImageFromFirefox(data) || HasPhotoDragFileFallback(*data))
+		? QString()
+		: data->text();
 }
 
 QList<QUrl> ReadMimeUrls(not_null<const QMimeData*> data) {
-	return (data->hasUrls() && !IsImageFromFirefox(data))
+	return (data->hasUrls()
+		&& !IsImageFromFirefox(data)
+		&& !HasPhotoDragFileFallback(*data))
 		? KUrlMimeData::urlsFromMimeData(
 			data,
 			KUrlMimeData::PreferLocalUrls)

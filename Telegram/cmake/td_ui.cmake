@@ -148,6 +148,8 @@ PRIVATE
     core/file_location.h
     core/mime_type.cpp
     core/mime_type.h
+    core/photo_drag_file.cpp
+    core/photo_drag_file.h
 
     countries/countries_instance.cpp
     countries/countries_instance.h
