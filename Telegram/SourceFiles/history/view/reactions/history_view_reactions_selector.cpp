@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "apiwrap.h"
 #include "base/call_delayed.h"
+#include "base/options.h"
 #include "boxes/premium_preview_box.h"
 #include "chat_helpers/emoji_list_widget.h"
 #include "chat_helpers/stickers_list_footer.h"
@@ -43,7 +44,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_chat_helpers.h"
 
 namespace HistoryView::Reactions {
+
+const char kOptionHideMessageReactionBar[] = "hide-message-reaction-bar";
+
 namespace {
+
+base::options::toggle HideMessageReactionBar({
+	.id = kOptionHideMessageReactionBar,
+	.name = "[Custom] Hide reaction bar",
+	.description = "Hide the emoji picker above a message's right-click menu.",
+	.defaultValue = true,
+});
 
 constexpr auto kExpandDuration = crl::time(300);
 constexpr auto kScaleDuration = crl::time(120);
@@ -1400,6 +1411,9 @@ AttachSelectorResult AttachSelectorToMenu(
 		Fn<void(ChosenReaction)> chosen,
 		TextWithEntities about,
 		IconFactory iconFactory) {
+	if (HideMessageReactionBar.value() && !item->reactionsAreTags()) {
+		return AttachSelectorResult::Skipped;
+	}
 	const auto result = AttachSelectorToMenu(
 		menu,
 		desiredPosition,

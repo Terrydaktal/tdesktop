@@ -257,6 +257,8 @@ enum class AttachSelectorResult {
 	Attached,
 };
 
+extern const char kOptionHideMessageReactionBar[];
+
 AttachSelectorResult AttachSelectorToMenu(
 	not_null<Ui::PopupMenu*> menu,
 	not_null<Window::SessionController*> controller,

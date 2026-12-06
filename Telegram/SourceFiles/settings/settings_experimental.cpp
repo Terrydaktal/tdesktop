@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/dialogs_widget.h"
 #include "ffmpeg/ffmpeg_utility.h"
 #include "history/view/controls/compose_controls_common.h"
+#include "history/view/reactions/history_view_reactions_selector.h"
 #include "history/view/history_view_message.h"
 #include "history/history_item_components.h"
 #include "info/profile/tabs/adapters/info_profile_tab_media.h"
@@ -463,6 +464,7 @@ void SetupExperimental(
 				HistoryView::Controls::kOptionMacCmdReplyImmediately,
 				Ui::kOptionHideAiButton,
 				kForceComposeSearchOneColumn,
+				HistoryView::Reactions::kOptionHideMessageReactionBar,
 			}
 		},
 		{
