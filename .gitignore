@@ -1,4 +1,6 @@
 /out/
+/build/build-number*
+/SOURCE-VERSION.json
 Debug/
 Release/
 /ThirdParty/

@@ -369,6 +369,7 @@ jobs:
           GIT_CONFIG_KEY_0: http.https://github.com/.extraheader
           GIT_CONFIG_VALUE_0: ${{ env.GIT_AUTH_HEADER }}
         with:
+          fetch-depth: 0
           path: ${{ env.TBUILD }}\${{ env.REPO_NAME }}
 
       - name: Submodules.
@@ -751,6 +752,7 @@ jobs:
       - name: Clone.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
           submodules: true
           path: ${{ env.REPO_NAME }}
 
@@ -1200,6 +1202,7 @@ jobs:
       - name: Clone.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
           submodules: true
 
       - name: Nested submodules.

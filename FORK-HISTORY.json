@@ -1,0 +1,8 @@
+{
+  "schema_version": 2,
+  "format": "UPSTREAM-forkREBASES.HISTORY_REWRITES.COMMITS-BUILD",
+  "basis": "Initial fork from upstream v7.4.7. The retained history records the initial clone and creation of main at the upstream commit.",
+  "initial_rebases": 0,
+  "initial_history_rewrites": 0,
+  "events": []
+}

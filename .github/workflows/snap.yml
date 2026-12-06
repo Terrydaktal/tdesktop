@@ -75,7 +75,9 @@ jobs:
           lvm-span-mountpoint: /var/snap/lxd/common/lxd/storage-pools/default/containers
 
       - name: Telegram Desktop snap build.
-        run: sudo -u $USER snap run snapcraft --verbosity=debug
+        run: |
+          python3 scripts/fork_version.py source > SOURCE-VERSION.json
+          sudo -u "$USER" snap run snapcraft --verbosity=debug
 
       - name: Move artifact.
         if: env.UPLOAD_ARTIFACT == 'true'

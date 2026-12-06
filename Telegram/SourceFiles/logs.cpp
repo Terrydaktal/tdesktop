@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "logs.h"
 
 #include "core/crash_reports.h"
+#include "core/fork_version.h"
 #include "core/launcher.h"
 #include "core/update_channel.h"
 #include "core/version.h"
@@ -438,6 +439,9 @@ void start() {
 		).arg(Logs::b(cInstallBetaVersion())
 		).arg(canary
 		).arg(Logs::b(DebugEnabled())));
+	LOG(("Fork build: %1 (%2)").arg(
+		QString::fromLatin1(Core::ForkBuildVersion),
+		QString::fromLatin1(Core::ForkSourceVersion)));
 	LOG(("Executable dir: %1, name: %2").arg(cExeDir(), cExeName()));
 	LOG(("Initial working dir: %1").arg(launcher.initialWorkingDir()));
 	LOG(("Working dir: %1").arg(cWorkingDir()));

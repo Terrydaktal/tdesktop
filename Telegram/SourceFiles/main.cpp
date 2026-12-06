@@ -5,13 +5,22 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "core/fork_version.h"
 #include "core/launcher.h"
+
+#include <cstdio>
+#include <cstring>
 
 extern "C" {
 #include <openssl/crypto.h>
 } // extern "C"
 
 int main(int argc, char *argv[]) {
+	if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {
+		std::puts(Core::ForkBuildVersion);
+		return 0;
+	}
+
 	// OpenSSL's own atexit handler runs OPENSSL_cleanup() on the main thread
 	// and frees the library globals while detached background tasks can still
 	// be inside OpenSSL, so an ordinary quit can fault on a worker thread.
