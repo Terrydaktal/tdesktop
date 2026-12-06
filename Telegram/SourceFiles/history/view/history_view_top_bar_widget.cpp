@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
 #include "base/call_delayed.h"
+#include "base/options.h"
 #include "base/unixtime.h"
 #include "boxes/add_contact_box.h"
 #include "calls/calls_instance.h"
@@ -195,6 +196,13 @@ TopBarWidget::TopBarWidget(
 	controller->adaptive().changes(
 	) | rpl::on_next([=] {
 		updateAdaptiveLayout();
+	}, lifetime());
+
+	const auto &groupCallInMenu = base::options::lookup<bool>(
+		Window::kOptionGroupCallInChatMenu);
+	groupCallInMenu.changes() | rpl::on_next([=] {
+		updateControlsVisibility();
+		update();
 	}, lifetime());
 
 	refreshUnreadBadge();
@@ -1453,7 +1461,8 @@ void TopBarWidget::updateControlsVisibility() {
 	}();
 	_groupCall->setVisible(historyMode
 		&& groupCallsEnabled
-		&& !_chooseForReportReason);
+		&& !_chooseForReportReason
+		&& !base::options::value<bool>(Window::kOptionGroupCallInChatMenu));
 
 	if (_membersShowArea) {
 		_membersShowArea->setVisible(!_chooseForReportReason);

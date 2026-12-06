@@ -199,6 +199,7 @@ void ShareBotGame(
 
 const char kOptionViewProfileInChatsListContextMenu[]
 	= "view-profile-in-chats-list-context-menu";
+const char kOptionGroupCallInChatMenu[] = "group-call-in-chat-menu";
 
 namespace {
 
@@ -234,6 +235,13 @@ base::options::toggle ViewProfileInChatsListContextMenu({
 	.id = kOptionViewProfileInChatsListContextMenu,
 	.name = "Add \"View Profile\"",
 	.description = "Add \"View Profile\" to context menu in chat list",
+});
+
+base::options::toggle GroupCallInChatMenu({
+	.id = kOptionGroupCallInChatMenu,
+	.name = "[Custom] Move group calls to the chat menu",
+	.description = "Move video chat and live stream controls to the three-dot menu.",
+	.defaultValue = true,
 });
 
 void SetActionText(not_null<QAction*> action, rpl::producer<QString> &&text) {
@@ -1970,6 +1978,9 @@ void Filler::fillHistoryActions() {
 	addInfo();
 	addViewAsTopics();
 	addManageChat();
+	if (_peer && !_peer->isUser() && GroupCallInChatMenu.value()) {
+		addVideoChat();
+	}
 	addPostStory();
 	addStoryDrafts();
 	addStoryArchive();
@@ -4432,10 +4443,14 @@ bool FillVideoChatMenu(
 	}
 
 	const auto callback = [=](Calls::StartGroupCallArgs &&args) {
-		controller->startOrJoinGroupCall(peer, std::move(args));
+		if (!controller->showFrozenError()) {
+			controller->startOrJoinGroupCall(peer, std::move(args));
+		}
 	};
 	const auto rtmpCallback = [=] {
-		Core::App().calls().showStartWithRtmp(controller->uiShow(), peer);
+		if (!controller->showFrozenError()) {
+			Core::App().calls().showStartWithRtmp(controller->uiShow(), peer);
+		}
 	};
 	const auto livestream = !peer->isMegagroup() && peer->isChannel();
 	const auto has = (peer->groupCall() != nullptr);

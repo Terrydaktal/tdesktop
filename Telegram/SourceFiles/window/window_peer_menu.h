@@ -67,6 +67,7 @@ class SessionController;
 class SessionNavigation;
 
 extern const char kOptionViewProfileInChatsListContextMenu[];
+extern const char kOptionGroupCallInChatMenu[];
 
 using PeerMenuCallback = Ui::Menu::MenuCallback;
 
