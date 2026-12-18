@@ -1161,6 +1161,7 @@ HistoryWidget::HistoryWidget(
 	) | rpl::on_next([=] {
 		setChooseReportMessagesDetails({}, nullptr);
 	}, _topBar->lifetime());
+	_topBar->setupMentions(&_cornerButtons);
 	_topBar->searchRequest(
 	) | rpl::on_next([=] {
 		if (_history) {

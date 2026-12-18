@@ -918,6 +918,11 @@ topBarSearch: IconButton {
 	rippleAreaSize: 40px;
 	ripple: defaultRippleAnimationBgOver;
 }
+topBarMentions: IconButton(topBarSearch) {
+	icon: icon {{ "dialogs/dialogs_chatlist_mention-24x24", menuIconFg }};
+	iconOver: icon {{ "dialogs/dialogs_chatlist_mention-24x24", menuIconFgOver }};
+	iconPosition: point(8px, 15px);
+}
 topBarCloseChoose: IconButton(topBarSearch) {
 	width: 56px;
 	icon: icon {{ "info/info_close", boxTitleCloseFg }};

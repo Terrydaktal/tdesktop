@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_stories.h"
 #include "data/data_user.h"
 #include "dialogs/dialogs_main_list.h"
+#include "history/view/history_view_corner_buttons.h"
 #include "history/view/history_view_send_action.h"
 #include "history/history.h"
 #include "info/profile/info_profile_values.h"
@@ -42,6 +43,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
+#include "menu/menu_send.h"
 #include "mtproto/mtproto_config.h"
 #include "storage/storage_media_prepare.h"
 #include "storage/storage_shared_media.h"
@@ -128,6 +130,7 @@ TopBarWidget::TopBarWidget(
 , _cancelChoose(this, st::topBarCloseChoose)
 , _call(this, st::topBarCall)
 , _groupCall(this, st::topBarGroupCall)
+, _mentions(this, st::topBarMentions)
 , _search(this, st::topBarSearch)
 , _infoToggle(this, st::topBarInfo)
 , _menuToggle(this, st::topBarMenuToggle)
@@ -276,6 +279,8 @@ TopBarWidget::TopBarWidget(
 	setCursor(style::cur_pointer);
 	_call->setAccessibleName(tr::lng_profile_action_short_call(tr::now));
 	_groupCall->setAccessibleName(tr::lng_group_call_title(tr::now));
+	_mentions->hide();
+	_mentions->setAccessibleName(tr::lng_jump_to_mention(tr::now));
 	_search->setAccessibleName(tr::lng_shortcuts_search(tr::now));
 	_infoToggle->setAccessibleName(tr::lng_settings_section_info(tr::now));
 	_menuToggle->setAccessibleName(tr::lng_chat_menu(tr::now));
@@ -344,6 +349,33 @@ void TopBarWidget::showChooseMessagesForReport(Data::ReportInput input) {
 
 void TopBarWidget::clearChooseMessagesForReport() {
 	setChooseForReportReason(std::nullopt);
+}
+
+void TopBarWidget::setupMentions(not_null<CornerButtons*> buttons) {
+	_mentions->addClickHandler([=] { buttons->mentionsClick(); });
+	SendMenu::SetupUnreadMentionsMenu(_mentions.data(), [=] {
+		return _activeChat.key.thread();
+	});
+	const auto badge = Ui::CreateChild<Ui::UnreadBadge>(_mentions.data());
+	badge->setAttribute(Qt::WA_TransparentForMouseEvents);
+	buttons->unreadMentions(
+	) | rpl::on_next([=](int count) {
+		const auto visibilityChanged = (_mentionsCount > 0) != (count > 0);
+		_mentionsCount = count;
+		if (count) {
+			badge->setText(FormatUnreadCounterShort(count), true);
+			const auto top = st::titleUnreadCounterTop;
+			badge->moveToRight(0, (count < 10) ? top : top / 2);
+		}
+		_mentions->setAccessibleDescription(count
+			? tr::lng_jump_unread_count(tr::now, lt_count, count)
+			: QString());
+		if (visibilityChanged && !_animatingMode) {
+			updateSearchVisibility();
+			updateControlsGeometry();
+			update();
+		}
+	}, _mentions->lifetime());
 }
 
 rpl::producer<> TopBarWidget::searchRequest() const {
@@ -1105,7 +1137,8 @@ void TopBarWidget::refreshInfoButton() {
 			QWidget::setTabOrder(_back.data(), _info.data());
 		}
 		if (_info && _search) {
-			QWidget::setTabOrder(_info.data(), _search.data());
+			QWidget::setTabOrder(_info.data(), _mentions.data());
+			QWidget::setTabOrder(_mentions.data(), _search.data());
 		}
 	}
 }
@@ -1130,6 +1163,11 @@ void TopBarWidget::updateSearchVisibility() {
 		|| (_activeChat.section == Section::SavedSublist
 			&& _activeChat.key.sublist());
 	_search->setVisible(searchAllowedMode && !_chooseForReportReason);
+	_mentions->setVisible(!_search->isHidden()
+		&& _mentionsCount > 0
+		&& (_activeChat.section == Section::History
+			|| (_activeChat.section == Section::Replies
+				&& _activeChat.key.topic())));
 }
 
 void TopBarWidget::updateInfoButtonVisibility() {
@@ -1312,7 +1350,12 @@ void TopBarWidget::updateControlsGeometry() {
 	}
 	_search->moveToRight(_rightTaken, otherButtonsTop);
 	if (!_search->isHidden()) {
-		_rightTaken += _search->width() + st::topBarCallSkip;
+		_rightTaken += _search->width();
+		if (!_mentions->isHidden()) {
+			_mentions->moveToRight(_rightTaken, otherButtonsTop);
+			_rightTaken += _mentions->width();
+		}
+		_rightTaken += st::topBarCallSkip;
 	}
 
 	updateMembersShowArea();

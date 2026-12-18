@@ -43,6 +43,7 @@ class SessionController;
 
 namespace HistoryView {
 
+class CornerButtons;
 class SendActionPainter;
 
 [[nodiscard]] QString SwitchToChooseFromQuery();
@@ -79,6 +80,7 @@ public:
 		ActiveChat activeChat,
 		SendActionPainter *sendAction);
 	void setCustomTitle(const QString &title);
+	void setupMentions(not_null<CornerButtons*> buttons);
 	void setTitleShownRatio(float64 shown);
 	[[nodiscard]] int titleLeft() const;
 
@@ -250,6 +252,8 @@ private:
 
 	object_ptr<Ui::IconButton> _call;
 	object_ptr<Ui::IconButton> _groupCall;
+	object_ptr<Ui::IconButton> _mentions;
+	int _mentionsCount = 0;
 	object_ptr<Ui::IconButton> _search;
 	object_ptr<Ui::IconButton> _infoToggle;
 	object_ptr<Ui::IconButton> _menuToggle;

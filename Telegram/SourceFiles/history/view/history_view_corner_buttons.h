@@ -45,7 +45,6 @@ struct CornerButton {
 
 enum class CornerButtonType {
 	Down,
-	Mentions,
 	Reactions,
 	PollVotes,
 	Stash,
@@ -78,6 +77,7 @@ public:
 
 	void downClick();
 	void mentionsClick();
+	[[nodiscard]] rpl::producer<int> unreadMentions() const;
 	void reactionsClick();
 	void pollVotesClick();
 
@@ -141,10 +141,10 @@ private:
 	QRegion _columnMask;
 
 	CornerButton _down;
-	CornerButton _mentions;
 	CornerButton _reactions;
 	CornerButton _pollVotes;
 	CornerButton _stash;
+	rpl::variable<int> _unreadMentions = 0;
 	const not_null<StashButton*> _stashButton;
 	rpl::event_stream<> _stashClicks;
 	Fn<void(not_null<Ui::PopupMenu*>)> _stashMenuFiller;

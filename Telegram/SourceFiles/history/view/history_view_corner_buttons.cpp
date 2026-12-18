@@ -211,9 +211,6 @@ CornerButtons::CornerButtons(
 , _down(
 	&_column,
 	st->value(_stLifetime, st::historyToDown))
-, _mentions(
-	&_column,
-	st->value(_stLifetime, st::historyUnreadMentions))
 , _reactions(
 		&_column,
 		st->value(_stLifetime, st::historyUnreadReactions))
@@ -238,7 +235,6 @@ CornerButtons::CornerButtons(
 	}
 
 	_down.widget->addClickHandler([=] { downClick(); });
-	_mentions.widget->addClickHandler([=] { mentionsClick(); });
 	_reactions.widget->addClickHandler([=] { reactionsClick(); });
 	_pollVotes.widget->addClickHandler([=] { pollVotesClick(); });
 	_stash.widget->addClickHandler([=] { _stashClicks.fire({}); });
@@ -252,7 +248,6 @@ CornerButtons::CornerButtons(
 	});
 
 	_down.widget->setAccessibleName(tr::lng_jump_to_bottom(tr::now));
-	_mentions.widget->setAccessibleName(tr::lng_jump_to_mention(tr::now));
 	_reactions.widget->setAccessibleName(tr::lng_jump_to_reaction(tr::now));
 	_pollVotes.widget->setAccessibleName(
 		tr::lng_jump_to_poll_votes(tr::now));
@@ -262,14 +257,10 @@ CornerButtons::CornerButtons(
 		button.widget->installEventFilter(this);
 	};
 	filterScroll(_down);
-	filterScroll(_mentions);
 	filterScroll(_reactions);
 	filterScroll(_pollVotes);
 	filterScroll(_stash);
 
-	SendMenu::SetupUnreadMentionsMenu(_mentions.widget.data(), [=] {
-		return _delegate->cornerButtonsThread();
-	});
 	SendMenu::SetupUnreadReactionsMenu(_reactions.widget.data(), [=] {
 		return _delegate->cornerButtonsThread();
 	});
@@ -289,7 +280,6 @@ void CornerButtons::updateAccessibleDescription(CornerButton &button) {
 bool CornerButtons::eventFilter(QObject *o, QEvent *e) {
 	if (e->type() == QEvent::Wheel
 		&& (o == _down.widget
-			|| o == _mentions.widget
 			|| o == _reactions.widget
 			|| o == _pollVotes.widget
 			|| o == _stash.widget)) {
@@ -304,6 +294,10 @@ void CornerButtons::downClick() {
 	} else {
 		_delegate->cornerButtonsShowAtPosition(_replyReturn->position());
 	}
+}
+
+rpl::producer<int> CornerButtons::unreadMentions() const {
+	return _unreadMentions.value();
 }
 
 void CornerButtons::mentionsClick() {
@@ -415,7 +409,6 @@ void CornerButtons::pushReplyReturn(not_null<HistoryItem*> item) {
 CornerButton &CornerButtons::buttonByType(Type type) {
 	switch (type) {
 	case Type::Down: return _down;
-	case Type::Mentions: return _mentions;
 	case Type::Reactions: return _reactions;
 	case Type::PollVotes: return _pollVotes;
 	case Type::Stash: return _stash;
@@ -463,7 +456,7 @@ void CornerButtons::updateUnreadThingsVisibility() {
 	}
 	const auto thread = _delegate->cornerButtonsThread();
 	if (!thread) {
-		updateVisibility(Type::Mentions, false);
+		_unreadMentions = 0;
 		updateVisibility(Type::Reactions, false);
 		updateVisibility(Type::PollVotes, false);
 		return;
@@ -476,18 +469,12 @@ void CornerButtons::updateUnreadThingsVisibility() {
 			type,
 			(count > 0) && _delegate->cornerButtonsUnreadMayBeShown());
 	};
-	if (_delegate->cornerButtonsHas(Type::Mentions)
-		&& unreadThings.trackMentions(thread)) {
-		if (const auto count = thread->unreadMentions().count(0)) {
-			_mentions.widget->setUnreadCount(count);
-			updateAccessibleDescription(_mentions);
-		}
-		updateWithCount(
-			Type::Mentions,
-			thread->unreadMentions().loadedCount());
-	} else {
-		updateVisibility(Type::Mentions, false);
-	}
+	const auto mentions = thread->unreadMentions();
+	_unreadMentions = (unreadThings.trackMentions(thread)
+		&& mentions.loadedCount()
+		&& _delegate->cornerButtonsUnreadMayBeShown())
+		? mentions.count(mentions.loadedCount())
+		: 0;
 
 	if (_delegate->cornerButtonsHas(Type::Reactions)
 		&& unreadThings.trackReactions(thread)) {
@@ -546,7 +533,6 @@ void CornerButtons::updatePositions() {
 	_column.moveToRight(0, 0, _parent->width());
 
 	const auto historyDownShown = shown(_down);
-	const auto unreadMentionsShown = shown(_mentions);
 	const auto unreadReactionsShown = shown(_reactions);
 	const auto unreadPollVotesShown = shown(_pollVotes);
 	const auto stashShown = shown(_stash);
@@ -562,32 +548,13 @@ void CornerButtons::updatePositions() {
 	}
 	{
 		const auto right = anim::interpolate(
-			-_mentions.widget->width(),
-			st::historyToDownPosition.x(),
-			unreadMentionsShown);
-		const auto shift = anim::interpolate(
-			0,
-			_down.widget->height() + skip,
-			historyDownShown);
-		const auto top = _parent->height()
-			- _mentions.widget->height()
-			- st::historyToDownPosition.y()
-			- shift;
-		_mentions.widget->moveToRight(right, top);
-	}
-	{
-		const auto right = anim::interpolate(
 			-_reactions.widget->width(),
 			st::historyToDownPosition.x(),
 			unreadReactionsShown);
 		const auto shift = anim::interpolate(
 			0,
 			_down.widget->height() + skip,
-			historyDownShown
-		) + anim::interpolate(
-			0,
-			_mentions.widget->height() + skip,
-			unreadMentionsShown);
+			historyDownShown);
 		const auto top = _parent->height()
 			- _reactions.widget->height()
 			- st::historyToDownPosition.y()
@@ -603,10 +570,6 @@ void CornerButtons::updatePositions() {
 				0,
 				_down.widget->height() + skip,
 				historyDownShown)
-			+ anim::interpolate(
-				0,
-				_mentions.widget->height() + skip,
-				unreadMentionsShown)
 			+ anim::interpolate(
 				0,
 				_reactions.widget->height() + skip,
@@ -628,10 +591,6 @@ void CornerButtons::updatePositions() {
 				historyDownShown)
 			+ anim::interpolate(
 				0,
-				_mentions.widget->height() + skip,
-				unreadMentionsShown)
-			+ anim::interpolate(
-				0,
 				_reactions.widget->height() + skip,
 				unreadReactionsShown)
 			+ anim::interpolate(
@@ -646,7 +605,6 @@ void CornerButtons::updatePositions() {
 	}
 
 	checkVisibility(_down);
-	checkVisibility(_mentions);
 	checkVisibility(_reactions);
 	checkVisibility(_pollVotes);
 	checkVisibility(_stash);
@@ -664,7 +622,6 @@ void CornerButtons::updatePositions() {
 		}
 	};
 	addToMask(_down);
-	addToMask(_mentions);
 	addToMask(_reactions);
 	addToMask(_pollVotes);
 	addToMask(_stash);
@@ -677,7 +634,6 @@ void CornerButtons::updatePositions() {
 
 void CornerButtons::finishAnimations() {
 	_down.animation.stop();
-	_mentions.animation.stop();
 	_reactions.animation.stop();
 	_pollVotes.animation.stop();
 	_stash.animation.stop();

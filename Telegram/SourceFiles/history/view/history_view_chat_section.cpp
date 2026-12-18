@@ -517,6 +517,7 @@ ChatWidget::ChatWidget(
 	) | rpl::on_next([=] {
 		this->controller()->clearChooseReportMessages();
 	}, _topBar->lifetime());
+	_topBar->setupMentions(&_cornerButtons);
 	_topBar->searchRequest(
 	) | rpl::on_next([=] {
 		searchRequested();
