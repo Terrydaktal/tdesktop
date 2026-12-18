@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/emoji_suggestions_widget.h"
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "core/mime_type.h"
 #include "core/shortcuts.h"
 #include "core/ui_integration.h"
 #include "data/stickers/data_custom_emoji.h"
@@ -31,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
 #include "mainwindow.h"
+#include "logs.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/calendar_box.h"
@@ -61,7 +63,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_settings.h"
 
 #include <QtCore/QMimeData>
+#include <QtCore/QPointer>
 #include <QtCore/QStack>
+#include <QtCore/QTimer>
+#include <QtCore/QUuid>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QTextBlock>
 #include <QtGui/QClipboard>
@@ -1706,6 +1711,36 @@ void FrozenInfoBox(
 	}, button->lifetime());
 }
 
+namespace {
+
+QString DictationPasteId(not_null<const QMimeData*> data) {
+	if (!Logs::DebugEnabled()) {
+		return {};
+	}
+	const auto prefix = u"application/x-assistant-dictation-trace-"_q;
+	for (const auto &format : data->formats()) {
+		if (format.startsWith(prefix) && format.size() == prefix.size() + 36) {
+			const auto id = QUuid::fromString(QStringView(format).mid(prefix.size()));
+			if (!id.isNull()) {
+				return id.toString(QUuid::WithoutBraces);
+			}
+		}
+	}
+	return {};
+}
+
+} // namespace
+
+QString ReadMessageFieldPasteText(not_null<const QMimeData*> data) {
+	const auto id = DictationPasteId(data);
+	const auto text = Core::ReadMimeText(data);
+	if (!id.isEmpty()) {
+		DEBUG_LOG(("Dictation paste: id=%1 phase=clipboard_read utf16_units=%2"
+			).arg(id).arg(text.size()));
+	}
+	return text;
+}
+
 Ui::InputField::MimeDataHook WrappedMessageFieldMimeHook(
 		Ui::InputField::MimeDataHook original,
 		not_null<Ui::InputField*> field) {
@@ -1721,7 +1756,27 @@ Ui::InputField::MimeDataHook WrappedMessageFieldMimeHook(
 			field->textCursor().insertText(text);
 			return true;
 		}
-		return originalHook ? originalHook(data, action) : false;
+		const auto id = (action == Ui::InputField::MimeAction::Insert)
+			? DictationPasteId(data)
+			: QString();
+		if (id.isEmpty()) {
+			return originalHook ? originalHook(data, action) : false;
+		}
+		const auto document = QPointer(field->rawTextEdit()->document());
+		const auto revision = document->revision();
+		const auto size = document->characterCount();
+		DEBUG_LOG(("Dictation paste: id=%1 phase=compose_enter").arg(id));
+		const auto handled = originalHook ? originalHook(data, action) : false;
+		if (document) {
+			// The field's default insertion runs after this hook returns.
+			QTimer::singleShot(0, document.data(), [=] {
+				DEBUG_LOG(("Dictation paste: id=%1 phase=compose_result "
+					"handled_by_hook=%2 document_changed=%3 utf16_delta=%4"
+					).arg(id).arg(int(handled)).arg(int(document->revision() != revision)
+					).arg(document->characterCount() - size));
+			});
+		}
+		return handled;
 	};
 }
 

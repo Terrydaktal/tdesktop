@@ -656,7 +656,7 @@ HistoryWidget::HistoryWidget(
 			if (confirmSendingFiles(
 					data,
 					std::nullopt,
-					Core::ReadMimeText(data))) {
+					ReadMessageFieldPasteText(data))) {
 				return true;
 			}
 			offerRichPaste(data);

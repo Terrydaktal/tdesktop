@@ -1877,7 +1877,7 @@ void ChatWidget::setupComposeControls() {
 			return confirmSendingFiles(
 				data,
 				std::nullopt,
-				Core::ReadMimeText(data));
+				ReadMessageFieldPasteText(data));
 		}
 		Unexpected("action in MimeData hook.");
 	});

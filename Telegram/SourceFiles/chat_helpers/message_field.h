@@ -239,6 +239,7 @@ void FrozenInfoBox(
 	not_null<Main::Session*> session,
 	FreezeInfoStyleOverride st);
 
+[[nodiscard]] QString ReadMessageFieldPasteText(not_null<const QMimeData*> data);
 [[nodiscard]] Ui::InputField::MimeDataHook WrappedMessageFieldMimeHook(
 	Ui::InputField::MimeDataHook original,
 	not_null<Ui::InputField*> field);
