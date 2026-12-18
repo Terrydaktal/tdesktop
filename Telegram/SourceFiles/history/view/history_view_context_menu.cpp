@@ -79,6 +79,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_item_download_files.h"
 #include "menu/menu_item_rate_transcribe.h"
 #include "menu/menu_item_rate_transcribe_session.h"
+#include "menu/menu_item_whisper.h"
 #include "menu/menu_send.h"
 #include "menu/menu_timecode_action.h"
 #include "settings/sections/settings_premium.h"
@@ -1392,6 +1393,15 @@ void AddTopMessageActions(
 	AddFactcheckAction(menu, request, list);
 	AddPinMessageAction(menu, request, list);
 	AddViewStatisticsAction(menu, request, list);
+	if (request.item
+		&& request.selectedItems.empty()
+		&& !request.overSelection
+		&& !list->hasCopyMediaRestriction(request.item)) {
+		Menu::AddWhisperTranscribeAction(
+			menu,
+			request.item,
+			list->controller());
+	}
 }
 
 void AddMessageActions(

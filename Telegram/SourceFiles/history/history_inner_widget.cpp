@@ -102,6 +102,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_item_download_files.h"
 #include "menu/menu_item_rate_transcribe.h"
 #include "menu/menu_item_rate_transcribe_session.h"
+#include "menu/menu_item_whisper.h"
 #include "menu/menu_sponsored.h"
 #include "menu/menu_timecode_action.h"
 #include "payments/payments_reaction_process.h"
@@ -3133,6 +3134,9 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				tr::lng_stats_title(tr::now),
 				std::move(callback),
 				&st::menuIconStats);
+		}
+		if (!selectedState.count && !hasCopyMediaRestriction(item)) {
+			Menu::AddWhisperTranscribeAction(_menu, item, controller);
 		}
 	};
 	const auto addPhotoActions = [&](not_null<PhotoData*> photo, HistoryItem *item) {

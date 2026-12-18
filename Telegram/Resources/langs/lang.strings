@@ -5536,6 +5536,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_context_rate_transcription" = "Rate transcription";
 "lng_toast_sent_rate_transcription" = "Thank you for your feedback!";
+"lng_context_transcribe_whisper" = "Transcribe with Whisper";
+"lng_whisper_transcribing" = "Transcribing with Whisper. Focus the field where you want to paste.";
+"lng_whisper_transcribe_failed" = "Could not transcribe this voice message with Whisper.";
+"lng_whisper_paste_failed" = "Linux Dictation could not paste the transcript.";
+"lng_whisper_transcription_busy" = "A voice message is already being transcribed.";
 
 "lng_context_copy_link" = "Copy Link";
 "lng_context_copy_message_link" = "Copy Message Link";
