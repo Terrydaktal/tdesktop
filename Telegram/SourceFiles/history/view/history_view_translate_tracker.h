@@ -19,6 +19,7 @@ class TranslateProvider;
 namespace HistoryView {
 
 class Element;
+class TranslationPanel;
 
 class TranslateTracker final {
 public:
@@ -33,6 +34,8 @@ public:
 
 	void addBunchFromBlocks();
 	void addBunchFrom(const std::vector<not_null<Element*>> &views);
+	void updateHover(not_null<QWidget*> parent, Element *view, QPoint origin);
+	void hideHover();
 
 private:
 	using MaybeLanguageId = std::variant<QString, LanguageId>;
@@ -61,6 +64,7 @@ private:
 	void switchTranslation(not_null<HistoryItem*> item, LanguageId id);
 
 	const not_null<History*> _history;
+	std::unique_ptr<TranslationPanel> _panel;
 	const std::unique_ptr<Ui::TranslateProvider> _provider;
 	MTP::Sender _api;
 	bool _trackingLanguage = false;

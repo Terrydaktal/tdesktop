@@ -2259,6 +2259,7 @@ void HistoryInner::mouseActionStart(
 		Qt::MouseButton button,
 		bool fromTouch) {
 	mouseActionUpdate(screenPos);
+	_translateTracker->hideHover();
 	if (button != Qt::LeftButton) {
 		_widgetTouch->mousePress(button);
 		return;
@@ -4922,6 +4923,7 @@ void HistoryInner::enterEventHook(QEnterEvent *e) {
 }
 
 void HistoryInner::leaveEventHook(QEvent *e) {
+	_translateTracker->updateHover(this, nullptr, {});
 	_reactionsManager->updateButton({ .cursorLeft = true });
 	_replyButtonManager->updateButton({});
 	if (auto item = Element::Hovered()) {
@@ -5755,6 +5757,11 @@ void HistoryInner::mouseActionUpdate() {
 		|| dragState.customTooltip) {
 		Ui::Tooltip::Show(1000, this);
 	}
+	_translateTracker->updateHover(
+		this,
+		(_mouseActive && _mouseAction == MouseAction::None
+			&& view == Element::Hovered()) ? view : nullptr,
+		point - m);
 
 	Qt::CursorShape cur = style::cur_default;
 	_acceptsHorizontalScroll = dragState.horizontalScroll;

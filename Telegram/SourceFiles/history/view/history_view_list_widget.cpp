@@ -5052,6 +5052,9 @@ void ListWidget::enterEventHook(QEnterEvent *e) {
 }
 
 void ListWidget::leaveEventHook(QEvent *e) {
+	if (_translateTracker) {
+		_translateTracker->updateHover(this, nullptr, {});
+	}
 	if (_reactionsManager) {
 		_reactionsManager->updateButton({ .cursorLeft = true });
 	}
@@ -5260,6 +5263,9 @@ void ListWidget::mouseActionStart(
 		Qt::MouseButton button,
 		bool fromTouch) {
 	mouseActionUpdate(globalPosition);
+	if (_translateTracker) {
+		_translateTracker->hideHover();
+	}
 	if (button != Qt::LeftButton) {
 		_widgetTouch->mousePress(button);
 		return;
@@ -5811,6 +5817,13 @@ void ListWidget::mouseActionUpdate() {
 		|| dragState.cursor == CursorState::FromPhoto
 		|| dragState.customTooltip) {
 		Ui::Tooltip::Show(1000, this);
+	}
+	if (_translateTracker) {
+		_translateTracker->updateHover(
+			this,
+			(_mouseActive && _mouseAction == MouseAction::None
+				&& _overState.pointState != PointState::Outside) ? view : nullptr,
+			point - itemPoint);
 	}
 
 	if (_mouseAction == MouseAction::None) {

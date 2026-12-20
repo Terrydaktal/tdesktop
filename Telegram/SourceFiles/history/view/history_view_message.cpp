@@ -6517,6 +6517,10 @@ TextSelection Message::unskipTextSelection(TextSelection selection) const {
 	return HistoryView::ShiftItemSelection(selection, text());
 }
 
+QRect Message::translationGeometry() const {
+	return countGeometry();
+}
+
 QRect Message::innerGeometry() const {
 	auto result = countGeometry();
 	if (!hasOutLayout()) {

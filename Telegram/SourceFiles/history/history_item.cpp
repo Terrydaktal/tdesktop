@@ -59,6 +59,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_bot_invite.h"
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
+#include "history/history_translation.h"
 #include "history/history_unread_things.h"
 #include "iv/editor/iv_editor_page_blocks.h"
 #include "iv/editor/iv_editor_session.h"
@@ -3777,10 +3778,22 @@ bool HistoryItem::translationShowRequiresRequest(LanguageId to) {
 void HistoryItem::translationToggle(
 		not_null<HistoryMessageTranslation*> translation,
 		bool used) {
-	if (translation->used != used && !translation->text.empty()) {
-		translation->used = used;
+	if (translation->text.empty()) {
+		return;
+	}
+	const auto hoverOnly = used
+		&& GroupAutoTranslateEnabled(_history->peer->migrateToOrMe());
+	if (translation->used == used && translation->hoverOnly == hoverOnly) {
+		return;
+	}
+	const auto wasInline = translation->used && !translation->hoverOnly;
+	translation->used = used;
+	translation->hoverOnly = hoverOnly;
+	if (wasInline || (used && !hoverOnly)) {
 		_history->owner().requestItemTextRefresh(this);
 		_history->owner().updateDependentMessages(this);
+	} else {
+		_history->owner().notifyItemLayoutChange(this);
 	}
 }
 
@@ -4227,6 +4240,7 @@ const TextWithEntities &HistoryItem::translatedText() const {
 	} else if (const auto translation = this->translation()
 		; translation
 		&& translation->used
+		&& !translation->hoverOnly
 		&& (translation->to == history()->translatedTo())) {
 		return translation->text;
 	} else {
@@ -4267,6 +4281,7 @@ auto HistoryItem::translatedRichPage() const
 	} else if (const auto translation = this->translation()
 		; translation
 		&& translation->used
+		&& !translation->hoverOnly
 		&& translation->richPage
 		&& (translation->to == history()->translatedTo())) {
 		return translation->richPage;

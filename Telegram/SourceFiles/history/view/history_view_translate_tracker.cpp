@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_transcribes.h"
 #include "apiwrap.h"
+#include "base/timer.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "data/data_changes.h"
@@ -18,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer_values.h" // Data::AmPremiumValue.
 #include "data/data_session.h"
 #include "history/view/history_view_element.h"
+#include "history/view/history_view_message.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_components.h"
@@ -26,6 +28,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/translate_provider.h"
 #include "main/main_session.h"
 #include "spellcheck/platform/platform_language.h"
+#include "ui/painter.h"
+
+#include "styles/style_chat.h"
+
+#include <QtGui/QScreen>
+#include <QtGui/QWheelEvent>
+#include <QtGui/QWindow>
+#include <QtWidgets/QWidget>
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0) && defined QT_FEATURE_wayland && QT_CONFIG(wayland) && !defined DESKTOP_APP_DISABLE_PRIVATE_QT_API
+#include <qpa/qplatformwindow_p.h>
+#endif
 
 namespace HistoryView {
 namespace {
@@ -36,7 +50,211 @@ constexpr auto kMaxCheckInBunch = 100;
 constexpr auto kRequestLengthLimit = 24 * 1024;
 constexpr auto kRequestCountLimit = 20;
 
+[[nodiscard]] QString HoverTranslation(not_null<Element*> view) {
+	const auto textItem = view->textItem();
+	const auto item = textItem ? textItem : view->data().get();
+	const auto translation = item->translation();
+	if (!translation
+		|| !translation->hoverOnly
+		|| translation->to != item->history()->translatedTo()
+		|| translation->text.text == item->originalText().text
+		|| !item->computeUnavailableReason().isEmpty()) {
+		return {};
+	}
+	const auto spoiler = [](const EntityInText &entity) {
+		return entity.type() == EntityType::Spoiler;
+	};
+	return (ranges::any_of(item->originalText().entities, spoiler)
+		|| ranges::any_of(translation->text.entities, spoiler))
+		? QString()
+		: translation->text.text;
+}
+
 } // namespace
+
+class TranslationPanel final : public QWidget {
+public:
+	explicit TranslationPanel(not_null<QWidget*> parent)
+	: QWidget(parent, Qt::ToolTip | Qt::FramelessWindowHint
+		| Qt::NoDropShadowWindowHint | Qt::WindowDoesNotAcceptFocus)
+	, _show([=] { present(); })
+	, _hide([=] { hide(); }) {
+		setAttribute(Qt::WA_ShowWithoutActivating);
+		setAttribute(Qt::WA_TranslucentBackground);
+		parent->installEventFilter(this);
+		parent->window()->installEventFilter(this);
+	}
+
+	void display(QRect anchor, const QString &text) {
+		_hide.cancel();
+		if (_anchor == anchor && _text == text
+			&& (isVisible() || _show.isActive())) {
+			return;
+		}
+		hide();
+		_anchor = anchor;
+		_text = text;
+		_show.callOnce(350);
+	}
+
+	void dismiss() {
+		_show.cancel();
+		_hide.cancel();
+		hide();
+	}
+
+	void leaveMessage() {
+		_show.cancel();
+		if (isVisible() && !underMouse() && !_hide.isActive()) {
+			_hide.callOnce(180);
+		}
+	}
+
+private:
+	bool eventFilter(QObject *object, QEvent *event) override {
+		switch (event->type()) {
+		case QEvent::Move:
+		case QEvent::Resize:
+		case QEvent::Hide:
+		case QEvent::WindowDeactivate:
+			dismiss();
+			break;
+		}
+		return false;
+	}
+
+	void enterEvent(QEnterEvent *event) override {
+		_hide.cancel();
+	}
+
+	void leaveEvent(QEvent *event) override {
+		_hide.callOnce(180);
+	}
+
+	void present() {
+		const auto parent = parentWidget();
+		if (!parent->isVisible() || !parent->window()->isActiveWindow()) {
+			return;
+		}
+		const auto bubble = _anchor.translated(parent->mapToGlobal(QPoint()));
+		const auto screen = parent->screen()->availableGeometry();
+		const auto gap = st::msgPadding.left();
+		const auto right = screen.right() - bubble.right() - gap;
+		const auto left = bubble.left() - screen.left() - gap;
+		_label = Ui::Text::String(
+			st::messageTextStyle,
+			_text,
+			kPlainTextOptions,
+			1);
+		const auto desired = std::clamp(
+			_label.maxWidth() + gap + st::msgPadding.right(),
+			st::msgMinWidth,
+			std::max(st::msgMaxWidth, bubble.width()));
+		const auto onRight = right >= desired || right >= left;
+		const auto available = onRight ? right : left;
+		const auto w = std::min(desired, std::max(st::msgMinWidth, available));
+		const auto h = std::min(bubble.height(), screen.height());
+		const auto x = onRight
+			? bubble.right() + 1 + gap
+			: bubble.left() - gap - w;
+		const auto y = std::clamp(
+			bubble.top(),
+			screen.top(),
+			screen.bottom() + 1 - h);
+		setGeometry(x, y, w, h);
+		_scroll = 0;
+		const auto inner = rect().marginsRemoved(st::msgPadding);
+		_maxScroll = std::max(
+			0,
+			_label.countHeight(inner.width()) - inner.height());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0) && defined QT_FEATURE_wayland && QT_CONFIG(wayland) && !defined DESKTOP_APP_DISABLE_PRIVATE_QT_API
+		using namespace QNativeInterface::Private;
+		create();
+		if (const auto native
+				= windowHandle()->nativeInterface<QWaylandWindow>()) {
+			const auto anchor = bubble.adjusted(-gap, 0, gap, 0);
+			native->setParentControlGeometry(
+				anchor.translated(-parent->window()->mapToGlobal(QPoint())));
+			native->setExtendedWindowType(QWaylandWindow::SubMenu);
+		}
+#endif
+		show();
+	}
+
+	void wheelEvent(QWheelEvent *event) override {
+		const auto pixels = event->pixelDelta().y();
+		const auto delta = pixels
+			? pixels
+			: event->angleDelta().y() * st::msgFont->height / 40;
+		_scroll = std::clamp(_scroll - delta, 0, _maxScroll);
+		update();
+	}
+
+	void paintEvent(QPaintEvent *event) override {
+		auto p = QPainter(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.setPen(st::msgInDateFg->c);
+		p.setBrush(st::msgInBg->c);
+		p.drawRoundedRect(
+			QRectF(rect()).adjusted(.5, .5, -.5, -.5),
+			st::bubbleRadiusLarge,
+			st::bubbleRadiusLarge);
+		const auto inner = rect().marginsRemoved(st::msgPadding);
+		if (_maxScroll) {
+			const auto h = inner.height();
+			const auto thumb = std::max(
+				st::lineWidth * 4,
+				h * h / (h + _maxScroll));
+			const auto y = inner.y() + (h - thumb) * _scroll / _maxScroll;
+			p.fillRect(
+				width() - st::lineWidth * 5,
+				y,
+				st::lineWidth * 2,
+				thumb,
+				st::msgInDateFg->c);
+		}
+		p.setClipRect(inner);
+		p.setPen(st::historyTextInFg->c);
+		_label.draw(p, {
+			.position = inner.topLeft() - QPoint(0, _scroll),
+			.availableWidth = inner.width(),
+		});
+	}
+
+	base::Timer _show;
+	base::Timer _hide;
+	QRect _anchor;
+	QString _text;
+	Ui::Text::String _label;
+	int _scroll = 0;
+	int _maxScroll = 0;
+};
+
+void TranslateTracker::updateHover(
+		not_null<QWidget*> parent,
+		Element *view,
+		QPoint origin) {
+	const auto message = _groupAutoTranslate
+		? dynamic_cast<Message*>(view)
+		: nullptr;
+	const auto text = message ? HoverTranslation(message) : QString();
+	if (text.isEmpty()) {
+		if (_panel) {
+			_panel->leaveMessage();
+		}
+		return;
+	}
+	if (!_panel) {
+		_panel = std::make_unique<TranslationPanel>(parent);
+	}
+	_panel->display(message->translationGeometry().translated(origin), text);
+}
+
+void TranslateTracker::hideHover() {
+	if (_panel) {
+		_panel->dismiss();
+	}
+}
 
 TranslateTracker::TranslateTracker(not_null<History*> history)
 : _history(history)
@@ -81,6 +299,7 @@ void TranslateTracker::setup() {
 	) | rpl::distinct_until_changed(
 	) | rpl::on_next([=](bool tracking, bool group) {
 		_trackingLifetime.destroy();
+		hideHover();
 		if (_groupAutoTranslate && !group && tracking) {
 			stopAndRevert();
 		}
@@ -186,7 +405,10 @@ bool TranslateTracker::add(
 			to = {};
 		}
 	}
-	if (item->translationShowRequiresCheck(to)) {
+	const auto translation = item->translation();
+	if (item->translationShowRequiresCheck(to)
+		|| (translation && translation->used
+			&& translation->hoverOnly != _groupAutoTranslate)) {
 		_switchTranslations[item] = to;
 	}
 	return true;
