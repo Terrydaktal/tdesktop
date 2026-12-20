@@ -50,6 +50,17 @@ constexpr auto kMaxCheckInBunch = 100;
 constexpr auto kRequestLengthLimit = 24 * 1024;
 constexpr auto kRequestCountLimit = 20;
 
+[[nodiscard]] bool SameTranslation(const QString &a, const QString &b) {
+	const auto normalized = [](const QString &text) {
+		return text | ranges::views::filter([](QChar ch) {
+			return !ch.isSpace() && !ch.isPunct();
+		}) | ranges::views::transform([](QChar ch) {
+			return ch.toCaseFolded();
+		});
+	};
+	return ranges::equal(normalized(a), normalized(b));
+}
+
 [[nodiscard]] QString HoverTranslation(not_null<Element*> view) {
 	const auto textItem = view->textItem();
 	const auto item = textItem ? textItem : view->data().get();
@@ -57,7 +68,7 @@ constexpr auto kRequestCountLimit = 20;
 	if (!translation
 		|| !translation->hoverOnly
 		|| translation->to != item->history()->translatedTo()
-		|| translation->text.text == item->originalText().text
+		|| SameTranslation(translation->text.text, item->originalText().text)
 		|| !item->computeUnavailableReason().isEmpty()) {
 		return {};
 	}
