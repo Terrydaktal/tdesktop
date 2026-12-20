@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_components.h"
+#include "history/history_translation.h"
 #include "iv/iv_rich_page.h"
 #include "lang/translate_provider.h"
 #include "main/main_session.h"
@@ -63,17 +64,41 @@ void TranslateTracker::setup() {
 	}) | rpl::distinct_until_changed();
 
 	using namespace rpl::mappers;
-	_trackingLanguage = rpl::combine(
+	auto nativeTracking = rpl::combine(
 		Core::App().settings().translateChatEnabledValue(),
 		Data::AmPremiumValue(&_history->session()),
 		std::move(autoTranslationValue),
 		_1 && (_2 || _3));
-	_trackingLanguage.value() | rpl::on_next([=](bool tracking) {
+	auto groupAutoTranslate = _history->session().changes().historyFlagsValue(
+		_history,
+		Data::HistoryUpdate::Flag::TranslatedTo
+	) | rpl::map([=] {
+		return GroupAutoTranslateEnabled(peer);
+	});
+	rpl::combine(
+		std::move(nativeTracking),
+		std::move(groupAutoTranslate)
+	) | rpl::distinct_until_changed(
+	) | rpl::on_next([=](bool tracking, bool group) {
 		_trackingLifetime.destroy();
-		if (tracking) {
+		if (_groupAutoTranslate && !group && tracking) {
+			stopAndRevert();
+		}
+		_groupAutoTranslate = group;
+		_trackingLanguage = tracking || group;
+		if (_trackingLanguage) {
 			recognizeCollected();
+			if (group && !_history->translatedTo()) {
+				const auto to = Core::App().settings().translateTo();
+				_history->translateTo(to);
+				if (const auto migrated = _history->migrateFrom()) {
+					migrated->translateTo(to);
+				}
+			}
 			trackSkipLanguages();
-			trackTranslationDisabled();
+			if (!group) {
+				trackTranslationDisabled();
+			}
 		} else {
 			checkRecognized({});
 			stopAndRevert();
@@ -109,14 +134,18 @@ bool TranslateTracker::add(
 		bool skipDependencies) {
 	Expects(_addedInBunch >= 0);
 
-	if ((item->out() && !item->history()->peer->autoTranslation())
+	if (_groupAutoTranslate
+		&& item->history() != _history
+		&& item->history() != _history->migrateFrom()) {
+		return false;
+	}
+	if ((item->out()
+			&& !_groupAutoTranslate
+			&& !item->history()->peer->autoTranslation())
 		|| item->isService()
 		|| !item->isRegular()
 		|| item->isOnlyEmojiAndSpaces()) {
 		return false;
-	}
-	if (item->translationShowRequiresCheck(_bunchTranslatedTo)) {
-		_switchTranslations[item] = _bunchTranslatedTo;
 	}
 	if (!skipDependencies) {
 		if (const auto reply = item->Get<HistoryMessageReply>()) {
@@ -137,19 +166,29 @@ bool TranslateTracker::add(
 #endif
 	}
 	const auto id = item->fullId();
-	const auto i = _itemsForRecognize.find(id);
-	if (i != end(_itemsForRecognize)) {
+	auto i = _itemsForRecognize.find(id);
+	if (i == end(_itemsForRecognize)) {
+		const auto &text = item->originalText().text;
+		i = _itemsForRecognize.emplace(id, ItemForRecognize{
+			.generation = _generation,
+			.id = (_trackingLanguage
+				? Platform::Language::Recognize(text)
+				: MaybeLanguageId{ text }),
+		}).first;
+		++_addedInBunch;
+	} else {
 		i->second.generation = _generation;
-		return true;
 	}
-	const auto &text = item->originalText().text;
-	_itemsForRecognize.emplace(id, ItemForRecognize{
-		.generation = _generation,
-		.id = (_trackingLanguage.current()
-			? Platform::Language::Recognize(text)
-			: MaybeLanguageId{ text }),
-	});
-	++_addedInBunch;
+	auto to = _bunchTranslatedTo;
+	if (to && _groupAutoTranslate) {
+		const auto from = std::get<LanguageId>(i->second.id);
+		if (from == to || ranges::contains(_skipLanguages, from)) {
+			to = {};
+		}
+	}
+	if (item->translationShowRequiresCheck(to)) {
+		_switchTranslations[item] = to;
+	}
 	return true;
 }
 
@@ -172,7 +211,7 @@ void TranslateTracker::finishBunch() {
 		accumulate_max(_limit, _addedInBunch + kEnoughForRecognition);
 		_addedInBunch = -1;
 		applyLimit();
-		if (_trackingLanguage.current()) {
+		if (_trackingLanguage && !_groupAutoTranslate) {
 			checkRecognized();
 		}
 	}
@@ -463,6 +502,15 @@ void TranslateTracker::recognizeCollected() {
 void TranslateTracker::trackSkipLanguages() {
 	Core::App().settings().skipTranslationLanguagesValue(
 	) | rpl::on_next([=](const std::vector<LanguageId> &skip) {
+		if (_groupAutoTranslate) {
+			_skipLanguages = skip;
+			cancelToRequest();
+			cancelSentRequest();
+			_history->session().changes().historyUpdated(
+				_history,
+				Data::HistoryUpdate::Flag::TranslatedTo);
+			return;
+		}
 		const auto wasOfferedFrom = _history->translateOfferedFrom();
 		const auto wasTranslatedTo = _history->translatedTo();
 		checkRecognized(skip);
@@ -493,7 +541,7 @@ void TranslateTracker::checkRecognized() {
 }
 
 void TranslateTracker::checkRecognized(const std::vector<LanguageId> &skip) {
-	if (!_trackingLanguage.current()) {
+	if (!_trackingLanguage) {
 		_history->translateOfferFrom({});
 		return;
 	}

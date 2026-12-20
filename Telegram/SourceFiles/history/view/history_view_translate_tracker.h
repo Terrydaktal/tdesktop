@@ -63,7 +63,9 @@ private:
 	const not_null<History*> _history;
 	const std::unique_ptr<Ui::TranslateProvider> _provider;
 	MTP::Sender _api;
-	rpl::variable<bool> _trackingLanguage = false;
+	bool _trackingLanguage = false;
+	bool _groupAutoTranslate = false;
+	std::vector<LanguageId> _skipLanguages;
 	base::flat_map<FullMsgId, ItemForRecognize> _itemsForRecognize;
 	uint64 _generation = 0;
 	LanguageId _bunchTranslatedTo;

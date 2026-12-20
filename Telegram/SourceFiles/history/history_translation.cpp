@@ -8,14 +8,45 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_translation.h"
 
 #include "data/data_changes.h"
+#include "data/data_peer.h"
+#include "data/data_session.h"
 #include "history/history.h"
 #include "main/main_session.h"
+#include "storage/storage_account.h"
 
 namespace {
 
 using UpdateFlag = Data::HistoryUpdate::Flag;
 
+std::string GroupAutoTranslateKey(not_null<PeerData*> peer) {
+	return "group-auto-translate:" + std::to_string(peer->id.value);
+}
+
 } // namespace
+
+bool GroupAutoTranslateEnabled(not_null<PeerData*> peer) {
+	return (peer->isChat() || peer->isMegagroup())
+		&& !peer->isMonoforum()
+		&& peer->session().local().readPref<bool>(GroupAutoTranslateKey(peer));
+}
+
+void SetGroupAutoTranslate(not_null<PeerData*> peer, bool enabled) {
+	auto &local = peer->session().local();
+	const auto key = GroupAutoTranslateKey(peer);
+	if (enabled) {
+		local.writePref<bool>(key, true);
+	} else {
+		local.clearPref(key);
+	}
+	if (const auto history = peer->owner().historyLoaded(peer)) {
+		if (!enabled) {
+			history->translateTo({});
+		}
+		peer->session().changes().historyUpdated(
+			history,
+			UpdateFlag::TranslatedTo);
+	}
+}
 
 HistoryTranslation::HistoryTranslation(
 	not_null<History*> history,

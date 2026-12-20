@@ -79,6 +79,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h" // GetErrorForSending.
+#include "history/history_translation.h"
 #include "info/channel_statistics/boosts/info_boosts_widget.h"
 #include "info/channel_statistics/earn/earn_icons.h"
 #include "info/channel_statistics/earn/info_channel_earn_widget.h"
@@ -353,6 +354,7 @@ private:
 	void addDirectMessages();
 	void addToggleTopicClosed();
 	void addExportChat();
+	void addGroupAutoTranslate();
 	void addTranslate();
 	void addReport();
 	void addNewContact();
@@ -1126,6 +1128,21 @@ void Filler::addExportChat() {
 		tr::lng_profile_export_chat(tr::now),
 		[=] { PeerMenuExportChat(navigation, peer); },
 		&st::menuIconExport);
+}
+
+void Filler::addGroupAutoTranslate() {
+	const auto peer = _peer;
+	if (!peer
+		|| (!peer->isChat() && !peer->isMegagroup())
+		|| peer->isMonoforum()) {
+		return;
+	}
+	const auto enabled = GroupAutoTranslateEnabled(peer);
+	_addAction(enabled
+		? tr::lng_group_auto_translate_stop(tr::now)
+		: tr::lng_group_auto_translate(tr::now), [=] {
+		SetGroupAutoTranslate(peer, !enabled);
+	}, &st::menuIconTranslate);
 }
 
 void Filler::addTranslate() {
@@ -1915,6 +1932,7 @@ void Filler::fillChatsListActions() {
 	if (all.size() > kTopicsSearchMinCount) {
 		addSearchTopics();
 	}
+	addGroupAutoTranslate();
 	addManageChat();
 	addNewMembers();
 	addBoostChat();
@@ -2026,6 +2044,7 @@ void Filler::fillHistoryActions() {
 	addViewDiscussion();
 	addDirectMessages();
 	addExportChat();
+	addGroupAutoTranslate();
 	addTranslate();
 	addReport();
 	addClearHistory();
@@ -2068,6 +2087,7 @@ void Filler::fillProfileActions() {
 void Filler::fillRepliesActions() {
 	if (_topic) {
 		addInfo();
+		addGroupAutoTranslate();
 		addManageTopic();
 	}
 	addBoostChat();

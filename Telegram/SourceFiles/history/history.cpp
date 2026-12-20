@@ -4631,6 +4631,9 @@ LanguageId History::translateOfferedFrom() const {
 }
 
 void History::translateTo(LanguageId id) {
+	if (!_translation && id) {
+		_translation = std::make_unique<HistoryTranslation>(this, LanguageId());
+	}
 	if (!_translation) {
 		return;
 	} else if (!id && !translateOfferedFrom()) {

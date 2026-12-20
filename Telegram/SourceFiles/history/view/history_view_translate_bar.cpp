@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_changes.h"
 #include "data/data_document.h"
 #include "history/history.h"
+#include "history/history_translation.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "settings/settings_credits_graphics.h" // CreditsEntryBoxStyleOverrides
@@ -382,7 +383,8 @@ void TranslateBar::setup(not_null<History*> history) {
 			const auto&) {
 		using Flag = PeerData::TranslationFlag;
 		const auto automatic = history->peer->autoTranslation();
-		return (history->peer->translationFlag() != Flag::Enabled)
+		return (history->peer->translationFlag() != Flag::Enabled
+			|| GroupAutoTranslateEnabled(history->peer))
 			? rpl::single(QString())
 			: history->translatedTo()
 			? (automatic

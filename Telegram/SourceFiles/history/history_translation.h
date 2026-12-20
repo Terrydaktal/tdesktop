@@ -10,6 +10,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "spellcheck/spellcheck_types.h"
 
 class History;
+class PeerData;
+
+[[nodiscard]] bool GroupAutoTranslateEnabled(not_null<PeerData*> peer);
+void SetGroupAutoTranslate(not_null<PeerData*> peer, bool enabled);
 
 class HistoryTranslation final {
 public:
