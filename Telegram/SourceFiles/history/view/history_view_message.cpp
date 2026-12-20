@@ -6518,7 +6518,17 @@ TextSelection Message::unskipTextSelection(TextSelection selection) const {
 }
 
 QRect Message::translationGeometry() const {
-	return countGeometry();
+	auto body = QRect();
+	if (!prepareRichPageTextRect(body) || body.isEmpty()) {
+		return countGeometry();
+	}
+	if (const auto attachment = media()
+		; attachment && attachment->isDisplayed()) {
+		const auto width = body.marginsAdded(st::msgPadding).width();
+		const auto height = textHeightFor(bubbleTextWidth(width));
+		body.setHeight(std::min(body.height(), height));
+	}
+	return body.marginsAdded(st::msgPadding);
 }
 
 QRect Message::innerGeometry() const {

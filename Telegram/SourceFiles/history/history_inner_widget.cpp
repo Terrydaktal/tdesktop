@@ -389,7 +389,9 @@ HistoryInner::HistoryInner(
 	&controller->session(),
 	[=](not_null<const Element*> view) { return itemTop(view); }))
 , _migrated(history->migrateFrom())
-, _translateTracker(std::make_unique<HistoryView::TranslateTracker>(history))
+, _translateTracker(std::make_unique<HistoryView::TranslateTracker>(
+	history,
+	[this] { mouseActionUpdate(QCursor::pos()); }))
 , _readMetricsTracker(std::make_unique<HistoryView::ReadMetricsTracker>(
 	_peer))
 , _pathGradient(

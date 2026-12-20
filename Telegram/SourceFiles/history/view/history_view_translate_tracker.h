@@ -23,7 +23,7 @@ class TranslationPanel;
 
 class TranslateTracker final {
 public:
-	explicit TranslateTracker(not_null<History*> history);
+	TranslateTracker(not_null<History*> history, Fn<void()> refreshHover);
 	~TranslateTracker();
 
 	[[nodiscard]] bool enoughForRecognition() const;
@@ -64,6 +64,7 @@ private:
 	void switchTranslation(not_null<HistoryItem*> item, LanguageId id);
 
 	const not_null<History*> _history;
+	Fn<void()> _refreshHover;
 	std::unique_ptr<TranslationPanel> _panel;
 	const std::unique_ptr<Ui::TranslateProvider> _provider;
 	MTP::Sender _api;

@@ -126,8 +126,11 @@ constexpr auto kSendingLandingSettleTimeout = crl::time(600);
 constexpr auto kSendingLandingCheckDelay = crl::time(100);
 
 [[nodiscard]] std::unique_ptr<TranslateTracker> MaybeTranslateTracker(
-		History *history) {
-	return history ? std::make_unique<TranslateTracker>(history) : nullptr;
+		History *history,
+		Fn<void()> refreshHover) {
+	return history
+		? std::make_unique<TranslateTracker>(history, std::move(refreshHover))
+		: nullptr;
 }
 
 [[nodiscard]] std::unique_ptr<ReadMetricsTracker> MaybeReadMetricsTracker(
@@ -587,7 +590,9 @@ ListWidget::ListWidget(
 	[=](QRect updated) { update(updated); }))
 , _replyButtonManager(std::make_unique<ReplyButton::Manager>(
 	[=](QRect updated) { update(updated); }))
-, _translateTracker(MaybeTranslateTracker(_delegate->listTranslateHistory()))
+, _translateTracker(MaybeTranslateTracker(
+	_delegate->listTranslateHistory(),
+	[this] { mouseActionUpdate(QCursor::pos()); }))
 , _readMetricsTracker(MaybeReadMetricsTracker(
 	_delegate->listContext(),
 	_delegate->listTranslateHistory()))

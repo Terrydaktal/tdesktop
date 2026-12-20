@@ -74,11 +74,16 @@ constexpr auto kRequestCountLimit = 20;
 
 class TranslationPanel final : public QWidget {
 public:
-	explicit TranslationPanel(not_null<QWidget*> parent)
+	TranslationPanel(not_null<QWidget*> parent, Fn<void()> refreshHover)
 	: QWidget(parent, Qt::ToolTip | Qt::FramelessWindowHint
 		| Qt::NoDropShadowWindowHint | Qt::WindowDoesNotAcceptFocus)
+	, _refresh(std::move(refreshHover))
 	, _show([=] { present(); })
-	, _hide([=] { hide(); }) {
+	, _hide([=] {
+		if (!_overMessage && !underMouse()) {
+			hide();
+		}
+	}) {
 		setAttribute(Qt::WA_ShowWithoutActivating);
 		setAttribute(Qt::WA_TranslucentBackground);
 		parent->installEventFilter(this);
@@ -86,6 +91,7 @@ public:
 	}
 
 	void display(QRect anchor, const QString &text) {
+		_overMessage = true;
 		_hide.cancel();
 		if (_anchor == anchor && _text == text
 			&& (isVisible() || _show.isActive())) {
@@ -98,12 +104,16 @@ public:
 	}
 
 	void dismiss() {
+		_overMessage = false;
+		_refresh.cancel();
 		_show.cancel();
 		_hide.cancel();
 		hide();
 	}
 
 	void leaveMessage() {
+		_overMessage = false;
+		_refresh.cancel();
 		_show.cancel();
 		if (isVisible() && !underMouse() && !_hide.isActive()) {
 			_hide.callOnce(180);
@@ -115,6 +125,14 @@ private:
 		switch (event->type()) {
 		case QEvent::Move:
 		case QEvent::Resize:
+		case QEvent::WindowActivate:
+			if (isVisible()) {
+				hide();
+			}
+			if (parentWidget()->underMouse()) {
+				_refresh.callOnce(0);
+			}
+			break;
 		case QEvent::Hide:
 		case QEvent::WindowDeactivate:
 			dismiss();
@@ -128,12 +146,14 @@ private:
 	}
 
 	void leaveEvent(QEvent *event) override {
-		_hide.callOnce(180);
+		if (!_overMessage) {
+			_hide.callOnce(180);
+		}
 	}
 
 	void present() {
 		const auto parent = parentWidget();
-		if (!parent->isVisible() || !parent->window()->isActiveWindow()) {
+		if (!_overMessage || !parent->isVisible() || !parent->underMouse()) {
 			return;
 		}
 		const auto bubble = _anchor.translated(parent->mapToGlobal(QPoint()));
@@ -221,8 +241,10 @@ private:
 		});
 	}
 
+	base::Timer _refresh;
 	base::Timer _show;
 	base::Timer _hide;
+	bool _overMessage = false;
 	QRect _anchor;
 	QString _text;
 	Ui::Text::String _label;
@@ -245,7 +267,9 @@ void TranslateTracker::updateHover(
 		return;
 	}
 	if (!_panel) {
-		_panel = std::make_unique<TranslationPanel>(parent);
+		_panel = std::make_unique<TranslationPanel>(
+			parent,
+			std::move(_refreshHover));
 	}
 	_panel->display(message->translationGeometry().translated(origin), text);
 }
@@ -256,8 +280,11 @@ void TranslateTracker::hideHover() {
 	}
 }
 
-TranslateTracker::TranslateTracker(not_null<History*> history)
+TranslateTracker::TranslateTracker(
+	not_null<History*> history,
+	Fn<void()> refreshHover)
 : _history(history)
+, _refreshHover(std::move(refreshHover))
 , _provider(Ui::CreateTranslateProvider(&_history->session()))
 , _api(&_history->session().mtp())
 , _limit(kEnoughForRecognition) {
