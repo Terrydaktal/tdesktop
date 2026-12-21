@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_components.h"
 #include "history/history_translation.h"
 #include "iv/iv_rich_page.h"
+#include "lang/translate_group_language.h"
 #include "lang/translate_provider.h"
 #include "main/main_session.h"
 #include "spellcheck/platform/platform_language.h"
@@ -338,11 +339,17 @@ void TranslateTracker::setup() {
 	) | rpl::on_next([=](bool tracking, bool group) {
 		_trackingLifetime.destroy();
 		hideHover();
-		if (_groupAutoTranslate && !group && tracking) {
+		_trackingLanguage = tracking || group;
+		if (!_trackingLanguage) {
+			checkRecognized({});
+		}
+		if (!_trackingLanguage || (_groupAutoTranslate && !group)) {
 			stopAndRevert();
 		}
-		_groupAutoTranslate = group;
-		_trackingLanguage = tracking || group;
+		if (_groupAutoTranslate != group) {
+			_itemsForRecognize.clear();
+			_groupAutoTranslate = group;
+		}
 		if (_trackingLanguage) {
 			recognizeCollected();
 			if (group && !_history->translatedTo()) {
@@ -356,9 +363,6 @@ void TranslateTracker::setup() {
 			if (!group) {
 				trackTranslationDisabled();
 			}
-		} else {
-			checkRecognized({});
-			stopAndRevert();
 		}
 	}, _lifetime);
 }
@@ -428,7 +432,9 @@ bool TranslateTracker::add(
 		const auto &text = item->originalText().text;
 		i = _itemsForRecognize.emplace(id, ItemForRecognize{
 			.generation = _generation,
-			.id = (_trackingLanguage
+			.id = (_groupAutoTranslate
+				? Lang::RecognizeGroupLanguage(text)
+				: _trackingLanguage
 				? Platform::Language::Recognize(text)
 				: MaybeLanguageId{ text }),
 		}).first;
