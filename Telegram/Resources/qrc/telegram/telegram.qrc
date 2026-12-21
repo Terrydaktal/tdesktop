@@ -1,4 +1,8 @@
 <RCC>
+  <qresource prefix="/fasttext">
+    <file alias="lid.176.ftz">../../fasttext/lid.176.ftz</file>
+    <file alias="NOTICE.txt">../../fasttext/NOTICE.txt</file>
+  </qresource>
   <qresource prefix="/gui">
     <file alias="art/background.tgv">../../art/background.tgv</file>
     <file alias="art/bg_thumbnail.png">../../art/bg_thumbnail.png</file>

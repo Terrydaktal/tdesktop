@@ -33,6 +33,7 @@ if (APPLE
     OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     include(cmake/init_standalone_target.cmake)
 endif()
+include(cmake/lib_fasttext.cmake)
 include(cmake/lib_ffmpeg.cmake)
 include(cmake/lib_stripe.cmake)
 include(cmake/lib_tgcalls.cmake)
@@ -89,6 +90,7 @@ set_target_properties(Telegram PROPERTIES AUTOMOC ON)
 
 target_link_libraries(Telegram
 PRIVATE
+    tdesktop::lib_fasttext
     tdesktop::lib_fido2
     tdesktop::lib_widget_renderer_platform
     tdesktop::lib_widget_sandbox_host
@@ -1621,6 +1623,8 @@ PRIVATE
     lang/lang_numbers_animation.h
     lang/lang_translator.cpp
     lang/lang_translator.h
+    lang/translate_group_language.cpp
+    lang/translate_group_language.h
     lang/translate_mtproto_provider.cpp
     lang/translate_mtproto_provider.h
     lang/translate_provider.cpp
